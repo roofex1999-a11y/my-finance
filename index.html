@@ -1,0 +1,1360 @@
+```html
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#4f46e5">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Мой Финанс">
+    <!-- Статический манифест для сборки настоящего Android APK (PWABuilder) -->
+    <link rel="manifest" href="./manifest.json">
+    <title>Мой Финанс — Умный трекер чеков и баланса</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tesseract.js для распознавания фото чеков -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <!-- Сканер QR-кодов чеков -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <!-- Шрифт Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f5f9;
+            color: #0f172a;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+            padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+        }
+        header.safe-header {
+            padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+        }
+        .fade-in {
+            animation: fadeIn 0.25s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="min-h-screen selection:bg-indigo-100">
+
+    <!-- Контейнер всплывающих уведомлений -->
+    <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Верхняя шапка -->
+    <header class="safe-header sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 pb-3">
+        <div class="max-w-xl mx-auto flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 text-white flex items-center justify-center font-extrabold shadow-sm shrink-0">
+                    ₽
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-sm font-extrabold tracking-tight text-slate-900 leading-tight truncate">Мой Финанс</h1>
+                    <p id="header-status" class="text-[11px] font-medium text-emerald-600 leading-tight truncate">● Онлайн • Готово</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1 shrink-0">
+                <!-- Переключатель валюты -->
+                <select id="currency-select" aria-label="Валюта" class="bg-slate-100 hover:bg-slate-200/70 text-slate-700 text-xs font-bold rounded-xl px-2 py-1.5 outline-none cursor-pointer transition-colors">
+                    <option value="RUB">₽ RUB</option>
+                    <option value="UZS">сум UZS</option>
+                    <option value="USD">$ USD</option>
+                    <option value="EUR">€ EUR</option>
+                    <option value="KZT">₸ KZT</option>
+                </select>
+
+                <!-- Кнопка быстрой облачной синхронизации (показывается когда облако подключено) -->
+                <button type="button" id="quick-cloud-btn" class="hidden px-2 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold transition-colors" title="Синхронизировать с облаком">
+                    ☁️
+                </button>
+
+                <!-- Кнопка запуска визуального теста -->
+                <button type="button" id="run-demo-btn" class="px-2 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-bold transition-colors flex items-center gap-1 shadow-sm" title="Запустить визуальный тест">
+                    ▶️
+                </button>
+
+                <!-- Кнопка обновления курсов -->
+                <button type="button" id="run-maint-btn" class="px-2 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-colors" title="Обновить курсы валют и проверить базу">
+                    🔄
+                </button>
+
+                <!-- Настройки, резервные копии и облако -->
+                <button type="button" id="open-settings-btn" class="px-2 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors" title="Настройки, резервные копии и облако">
+                    ⚙️
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Основной контейнер -->
+    <main class="max-w-xl mx-auto px-4 pt-4 space-y-4">
+
+        <!-- 4 верхние вкладки -->
+        <section class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button type="button" data-tab="overview" class="tab-card text-left p-3 rounded-2xl bg-slate-900 text-white shadow-md transition-all border-2 border-slate-900">
+                <div class="text-[11px] font-medium opacity-75">💰 Остаток</div>
+                <div id="kpi-balance" class="text-sm sm:text-base font-extrabold mt-0.5 truncate">0 ₽</div>
+            </button>
+
+            <button type="button" data-tab="income" class="tab-card text-left p-3 rounded-2xl bg-white text-slate-800 shadow-sm hover:shadow transition-all border-2 border-transparent">
+                <div class="text-[11px] font-medium text-emerald-600">📥 Доходы</div>
+                <div id="kpi-income" class="text-sm sm:text-base font-extrabold text-emerald-700 mt-0.5 truncate">0 ₽</div>
+            </button>
+
+            <button type="button" data-tab="expenses" class="tab-card text-left p-3 rounded-2xl bg-white text-slate-800 shadow-sm hover:shadow transition-all border-2 border-transparent">
+                <div class="text-[11px] font-medium text-rose-600">🛒 Расходы</div>
+                <div id="kpi-expenses" class="text-sm sm:text-base font-extrabold text-rose-700 mt-0.5 truncate">0 ₽</div>
+            </button>
+
+            <button type="button" data-tab="transfers" class="tab-card text-left p-3 rounded-2xl bg-white text-slate-800 shadow-sm hover:shadow transition-all border-2 border-transparent">
+                <div class="text-[11px] font-medium text-amber-600">💸 Переводы</div>
+                <div id="kpi-transfers" class="text-sm sm:text-base font-extrabold text-amber-700 mt-0.5 truncate">0 ₽</div>
+            </button>
+        </section>
+
+        <!-- Главная карточка баланса и быстрых действий -->
+        <section class="rounded-3xl bg-gradient-to-br from-indigo-600 via-indigo-700 to-slate-900 text-white p-5 shadow-lg relative overflow-hidden">
+            <div class="relative z-10 flex items-start justify-between gap-3">
+                <div>
+                    <span class="text-xs font-medium text-indigo-200 uppercase tracking-wider">Доступно в кошельке</span>
+                    <div id="main-balance-display" class="text-3xl font-extrabold tracking-tight mt-1">0 ₽</div>
+                    <p id="rate-info-label" class="text-[11px] text-indigo-200/80 mt-1">Автообновление курсов и базы активно</p>
+                </div>
+                <button type="button" id="open-autopilot-btn" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-xs font-semibold transition-colors shrink-0">
+                    ⚡ Авто-пуш
+                </button>
+            </div>
+
+            <div class="relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4 pt-3 border-t border-white/15">
+                <button type="button" id="paste-clipboard-btn" class="py-2 px-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold text-center transition-colors">
+                    📋 Из СМС
+                </button>
+                <button type="button" id="open-qr-btn" class="py-2 px-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold text-center transition-colors">
+                    📱 QR чека
+                </button>
+                <label class="py-2 px-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold text-center transition-colors cursor-pointer">
+                    📷 Фото чека
+                    <input type="file" id="quick-receipt-file" accept="image/*" capture="environment" class="hidden">
+                </label>
+                <button type="button" id="open-add-modal-btn" class="py-2 px-2 rounded-xl bg-white text-indigo-900 hover:bg-indigo-50 text-xs font-bold text-center transition-colors shadow-sm">
+                    + Записать
+                </button>
+            </div>
+        </section>
+
+        <!-- Аналитика -->
+        <section id="analytics-section" class="bg-white rounded-3xl p-4 shadow-sm border border-slate-100 space-y-3">
+            <div class="flex items-center justify-between">
+                <h2 class="text-sm font-extrabold text-slate-800">📊 Контроль: где и что куплено</h2>
+                <div class="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-bold">
+                    <button type="button" id="mode-stores-btn" class="px-2.5 py-1 rounded-lg bg-white text-indigo-600 shadow-sm transition-all">Магазины</button>
+                    <button type="button" id="mode-cats-btn" class="px-2.5 py-1 rounded-lg text-slate-600 transition-all">Категории</button>
+                </div>
+            </div>
+            <div id="analytics-bars" class="space-y-2.5"></div>
+        </section>
+
+        <!-- Поиск и история операций -->
+        <section class="bg-white rounded-3xl p-4 shadow-sm border border-slate-100 space-y-3">
+            <div class="flex items-center gap-2">
+                <div class="relative flex-1">
+                    <input type="text" id="search-input" placeholder="Поиск: молоко, Пятёрочка, фильтр..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-100 text-xs font-medium text-slate-800 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-indigo-500">
+                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span>
+                </div>
+                <button type="button" id="reset-filters-btn" class="hidden px-2.5 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">
+                    Сброс
+                </button>
+                <button type="button" id="export-csv-btn" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold" title="Выгрузить в Excel (CSV)">
+                    CSV
+                </button>
+            </div>
+
+            <div class="flex items-center justify-between">
+                <h3 id="feed-title" class="text-xs font-extrabold uppercase tracking-wider text-slate-400">История операций и чеков</h3>
+                <span id="feed-count" class="text-xs font-bold text-slate-500">0 шт.</span>
+            </div>
+
+            <div id="operations-list" class="space-y-2.5"></div>
+        </section>
+    </main>
+
+    <!-- Модалка добавления операции -->
+    <div id="add-modal" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-4 fade-in max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-extrabold text-slate-900">Новая операция или чек</h3>
+                <button type="button" id="close-add-modal" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+            </div>
+
+            <div class="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 space-y-2">
+                <div class="text-xs font-bold text-emerald-800">⚡ Умный парсер: Сбер, Т-Банк, ВТБ, Яндекс Пэй, Ozon</div>
+                <textarea id="sber-raw-text" rows="3" placeholder="Вставьте пуш или СМС от банка или текст чека..." class="w-full p-2.5 rounded-xl bg-white border border-emerald-200 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+                <button type="button" id="parse-text-btn" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors">
+                    Распознать и сохранить автоматически
+                </button>
+            </div>
+
+            <form id="manual-op-form" class="space-y-3 pt-1 border-t border-slate-100">
+                <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+                    <label class="cursor-pointer text-center py-1.5 rounded-lg has-[:checked]:bg-white has-[:checked]:text-rose-600 has-[:checked]:shadow-sm">
+                        <input type="radio" name="opType" value="expense" checked class="hidden"> Расход
+                    </label>
+                    <label class="cursor-pointer text-center py-1.5 rounded-lg has-[:checked]:bg-white has-[:checked]:text-emerald-600 has-[:checked]:shadow-sm">
+                        <input type="radio" name="opType" value="income" class="hidden"> Доход
+                    </label>
+                    <label class="cursor-pointer text-center py-1.5 rounded-lg has-[:checked]:bg-white has-[:checked]:text-amber-600 has-[:checked]:shadow-sm">
+                        <input type="radio" name="opType" value="transfer" class="hidden"> Перевод
+                    </label>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-500 mb-1">Магазин / Источник</label>
+                        <input type="text" id="op-title" required placeholder="Например: Пятёрочка" class="w-full px-3 py-2 rounded-xl bg-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-500 mb-1">Сумма (₽)</label>
+                        <input type="number" id="op-amount" step="0.01" required placeholder="0.00" class="w-full px-3 py-2 rounded-xl bg-slate-100 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-500 mb-1">Категория</label>
+                        <select id="op-category" class="w-full px-3 py-2 rounded-xl bg-slate-100 text-xs font-semibold outline-none">
+                            <option value="Продукты">🛒 Продукты</option>
+                            <option value="Транспорт и авто">🚗 Транспорт и авто</option>
+                            <option value="Дом и товары">🏠 Дом и товары</option>
+                            <option value="Кафе и еда">🍔 Кафе и еда</option>
+                            <option value="Здоровье">💊 Здоровье</option>
+                            <option value="Покупки">🛍️ Покупки</option>
+                            <option value="Финансы">💳 Финансы</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-500 mb-1">Дата</label>
+                        <input type="date" id="op-date" required class="w-full px-3 py-2 rounded-xl bg-slate-100 text-xs font-semibold outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 mb-1">Товары из чека (необязательно: Товар 150)</label>
+                    <textarea id="op-items" rows="2" placeholder="Молоко 89&#10;Хлеб 45" class="w-full px-3 py-2 rounded-xl bg-slate-100 text-xs outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                </div>
+
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-sm transition-colors">
+                    Сохранить запись
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Модалка QR-сканера -->
+    <div id="qr-modal" class="fixed inset-0 z-40 bg-slate-900/70 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl p-5 shadow-2xl space-y-3 fade-in">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-extrabold text-slate-900">📱 Сканер QR-кода чека</h3>
+                <button type="button" id="close-qr-modal" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+            </div>
+            <p class="text-xs text-slate-500">Наведите камеру на QR-код чека (ФНС РФ или Soliq/OFD). Сумма и дата заполнятся автоматически.</p>
+            <div id="qr-reader" class="w-full rounded-2xl overflow-hidden bg-slate-900 min-h-[240px]"></div>
+            <div id="qr-status" class="text-center text-xs font-semibold text-indigo-600">Запуск камеры...</div>
+        </div>
+    </div>
+
+    <!-- Модалка Авто-пуша -->
+    <div id="autopilot-modal" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-4 fade-in">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-extrabold text-slate-900">⚡ Авто-перехват пушей</h3>
+                <button type="button" id="close-autopilot-modal" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">
+                Поддерживаются пуши и СМС от <b>Сбера, Т-Банка, ВТБ, Яндекс Пэй, Ozon, Яндекс Маркета и Мегамаркета</b>. Настройте в <b>MacroDroid (Android)</b> или <b>Быстрых командах (iOS)</b> открытие этой ссылки:
+            </p>
+            <div class="p-3 rounded-xl bg-slate-100 text-[11px] font-mono text-slate-800 break-all" id="webhook-url-box"></div>
+            <button type="button" id="copy-webhook-btn" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">
+                Скопировать универсальную ссылку-приёмник
+            </button>
+        </div>
+    </div>
+
+    <!-- Модалка Настроек, Облака и Резервных копий -->
+    <div id="settings-modal" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-4 fade-in max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-extrabold text-slate-900">⚙️ Настройки и Безопасность</h3>
+                <button type="button" id="close-settings-modal" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+            </div>
+
+            <!-- Статус PWA и кнопка установки -->
+            <div class="p-3 rounded-2xl bg-indigo-50/80 border border-indigo-100 space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="font-bold text-indigo-900">Офлайн-модуль (PWA)</span>
+                    <span id="sw-status-badge" class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 font-bold text-[10px]">Ожидание HTTPS</span>
+                </div>
+                <button type="button" id="install-pwa-btn" class="hidden w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors">
+                    📲 Установить «Мой Финанс» на телефон
+                </button>
+            </div>
+
+            <!-- Облачная синхронизация Supabase -->
+            <div class="p-3 rounded-2xl bg-sky-50/80 border border-sky-200/80 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-extrabold text-sky-900">☁️ Облако между устройствами</span>
+                    <span id="cloud-status-badge" class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 font-bold text-[10px]">Отключено</span>
+                </div>
+                <input type="url" id="cloud-url" placeholder="Supabase URL (https://xxx.supabase.co)" class="w-full px-3 py-2 rounded-xl bg-white border border-sky-200 text-xs outline-none focus:ring-2 focus:ring-sky-500">
+                <input type="password" id="cloud-key" placeholder="Supabase Anon Public Key" class="w-full px-3 py-2 rounded-xl bg-white border border-sky-200 text-xs outline-none focus:ring-2 focus:ring-sky-500">
+                <div class="flex gap-1.5">
+                    <input type="text" id="cloud-sync-id" placeholder="Личный ключ-пароль (например: budget_2026)" class="flex-1 px-3 py-2 rounded-xl bg-white border border-sky-200 text-xs outline-none focus:ring-2 focus:ring-sky-500">
+                    <button type="button" id="gen-sync-id-btn" class="px-3 py-2 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-800 text-xs font-bold" title="Сгенерировать случайный ключ">🎲</button>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" id="save-cloud-btn" class="py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition-colors">
+                        ☁️ Подключить / Синхр.
+                    </button>
+                    <button type="button" id="disconnect-cloud-btn" class="py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold transition-colors">
+                        Отключить
+                    </button>
+                </div>
+                <p id="cloud-last-sync" class="text-[10px] text-sky-700/80"></p>
+            </div>
+
+            <!-- Резервная копия JSON -->
+            <div class="space-y-2">
+                <div class="text-xs font-bold text-slate-700">💾 Резервная копия (JSON)</div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" id="export-json-btn" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors">
+                        ⬇️ Скачать копию
+                    </button>
+                    <label class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold text-center cursor-pointer transition-colors">
+                        ⬆️ Загрузить копию
+                        <input type="file" id="import-json-file" accept=".json,application/json" class="hidden">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Безопасная очистка данных -->
+            <div class="pt-2 border-t border-slate-100 space-y-2">
+                <button type="button" id="clear-all-btn" class="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition-colors">
+                    🗑️ Очистить все данные
+                </button>
+                <div id="clear-confirm-box" class="hidden p-3 rounded-2xl bg-rose-50 border border-rose-200 space-y-2">
+                    <p class="text-xs font-bold text-rose-800">Удалить все операции и обнулить баланс?</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" id="confirm-clear-yes" class="py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">Да, очистить</button>
+                        <button type="button" id="confirm-clear-no" class="py-2 rounded-xl bg-white text-slate-700 border border-slate-200 text-xs font-bold">Отмена</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. СОСТОЯНИЕ И ХРАНИЛИЩЕ ---
+        const STORAGE_KEYS = {
+            EXPENSES: 'mf_expenses_v3',
+            WALLET: 'mf_wallet_v3',
+            STORES: 'mf_custom_stores_v3',
+            CURRENCY: 'mf_currency_v3',
+            RATES: 'mf_rates_v3',
+            LAST_MAINT: 'mf_last_maint_v3',
+            PROCESSED_PUSHES: 'mf_processed_pushes_v3',
+            CLOUD_CFG: 'mf_cloud_cfg_v3',
+            UPDATED_AT: 'mf_updated_at_v3'
+        };
+
+        let currencyRates = { RUB: 1, UZS: 132.5, USD: 0.0103, EUR: 0.0095, KZT: 5.15 };
+        const CURRENCY_SYMBOLS = { RUB: '₽', UZS: 'сум', USD: '$', EUR: '€', KZT: '₸' };
+
+        const KNOWN_RETAILERS = [
+            { patterns: ['пятерочка', 'пятёрочка', 'pyaterochka', 'агроторг'], name: 'Пятёрочка', category: 'Продукты' },
+            { patterns: ['магнит', 'magnit', 'тандер'], name: 'Магнит', category: 'Продукты' },
+            { patterns: ['smart', 'смарт', 'сладкая жизнь'], name: 'Smart', category: 'Продукты' },
+            { patterns: ['чижик', 'chizhik', 'продторг'], name: 'Чижик', category: 'Продукты' },
+            { patterns: ['eurospar', 'евроспар', 'spar', 'спар'], name: 'Eurospar', category: 'Продукты' },
+            { patterns: ['korzinka', 'корзинка', 'makro', 'макро', 'havas', 'хавас'], name: 'Супермаркет', category: 'Продукты' },
+            { patterns: ['fix price', 'fixprice', 'фикс прайс', 'бэст прайс'], name: 'Fix Price', category: 'Дом и товары' },
+            { patterns: ['ozon', 'озон', 'озон банк', 'ozon банк', 'интернет решения'], name: 'Ozon', category: 'Покупки' },
+            { patterns: ['uzum', 'узум'], name: 'Uzum Market', category: 'Покупки' },
+            { patterns: ['яндекс маркет', 'yandex market', 'яндекс.маркет', 'market.yandex'], name: 'Яндекс Маркет', category: 'Покупки' },
+            { patterns: ['мегамаркет', 'megamarket', 'сбермегамаркет'], name: 'Мегамаркет', category: 'Покупки' },
+            { patterns: ['яндекс пэй', 'yandex pay', 'яндекс пей', 'яндекс банк'], name: 'Яндекс Пэй', category: 'Покупки' },
+            { patterns: ['авторусь', 'exist', 'автодок', 'autodoc', 'запчаст', 'шиномонтаж', 'азс', 'лукойл', 'газпром'], name: 'Автозапчасти и Авто', category: 'Транспорт и авто' }
+        ];
+
+        let expenses = [];
+        let walletOps = [];
+        let customStores = {};
+        let currentCurrency = 'RUB';
+        let activeTab = 'overview';
+        let analyticsMode = 'stores';
+        let activeFilterTag = null;
+        let expandedReceiptIds = new Set();
+        let isDemoRunning = false;
+        let deferredInstallPrompt = null;
+        let qrScannerInstance = null;
+        let cloudSyncTimer = null;
+
+        function getCloudConfig() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEYS.CLOUD_CFG);
+                return raw ? JSON.parse(raw) : null;
+            } catch {
+                return null;
+            }
+        }
+
+        function saveData(skipCloud = false) {
+            try {
+                const nowIso = new Date().toISOString();
+                localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(expenses));
+                localStorage.setItem(STORAGE_KEYS.WALLET, JSON.stringify(walletOps));
+                localStorage.setItem(STORAGE_KEYS.STORES, JSON.stringify(customStores));
+                localStorage.setItem(STORAGE_KEYS.CURRENCY, currentCurrency);
+                localStorage.setItem(STORAGE_KEYS.RATES, JSON.stringify(currencyRates));
+                localStorage.setItem(STORAGE_KEYS.UPDATED_AT, nowIso);
+
+                if (!skipCloud && !isDemoRunning && getCloudConfig()) {
+                    clearTimeout(cloudSyncTimer);
+                    cloudSyncTimer = setTimeout(() => pushToCloud(false), 1200);
+                }
+            } catch (e) {
+                console.error('Ошибка сохранения данных:', e);
+            }
+        }
+
+        function loadData() {
+            try {
+                const savedExp = localStorage.getItem(STORAGE_KEYS.EXPENSES);
+                const savedWal = localStorage.getItem(STORAGE_KEYS.WALLET);
+                const savedStores = localStorage.getItem(STORAGE_KEYS.STORES);
+                const savedCurr = localStorage.getItem(STORAGE_KEYS.CURRENCY);
+                const savedRates = localStorage.getItem(STORAGE_KEYS.RATES);
+
+                if (savedCurr && CURRENCY_SYMBOLS[savedCurr]) currentCurrency = savedCurr;
+                if (savedRates) currencyRates = { ...currencyRates, ...JSON.parse(savedRates) };
+                if (savedStores) customStores = JSON.parse(savedStores);
+
+                if (savedExp !== null || savedWal !== null) {
+                    expenses = savedExp ? JSON.parse(savedExp) : [];
+                    walletOps = savedWal ? JSON.parse(savedWal) : [];
+                } else {
+                    seedInitialVisualData();
+                }
+            } catch (err) {
+                console.error('Ошибка чтения данных:', err);
+                seedInitialVisualData();
+            }
+        }
+
+        function seedInitialVisualData() {
+            const today = new Date().toISOString().split('T')[0];
+            walletOps = [
+                { id: 'w_init_1', type: 'income', title: 'Зачисление зарплаты (Сбер)', amount: 45000, category: 'Финансы', date: today },
+                { id: 'w_init_2', type: 'transfer', title: 'Перевод СБП Алексей К.', amount: 2500, category: 'Финансы', date: today }
+            ];
+            expenses = [
+                {
+                    id: 'e_init_1',
+                    title: 'Пятёрочка',
+                    amount: 1480.50,
+                    category: 'Продукты',
+                    date: today,
+                    items: [
+                        { name: 'Молоко 3.2% 1л', price: 94.90 },
+                        { name: 'Филе куриное 1кг', price: 389.00 },
+                        { name: 'Сыр Российский', price: 295.60 },
+                        { name: 'Овощи и фрукты', price: 701.00 }
+                    ]
+                },
+                {
+                    id: 'e_init_2',
+                    title: 'Fix Price',
+                    amount: 590.00,
+                    category: 'Дом и товары',
+                    date: today,
+                    items: [
+                        { name: 'Контейнеры для хранения', price: 299.00 },
+                        { name: 'Губки кухонные', price: 291.00 }
+                    ]
+                }
+            ];
+            expandedReceiptIds.add('e_init_1');
+            saveData(true);
+        }
+
+        // --- 2. ОБЛАЧНАЯ СИНХРОНИЗАЦИЯ (SUPABASE) ---
+        async function pushToCloud(showNotice = false) {
+            const cfg = getCloudConfig();
+            if (!cfg || !navigator.onLine || isDemoRunning) return;
+            try {
+                const payload = {
+                    expenses,
+                    walletOps,
+                    customStores,
+                    currentCurrency,
+                    updatedAt: localStorage.getItem(STORAGE_KEYS.UPDATED_AT) || new Date().toISOString()
+                };
+                const res = await fetch(`${cfg.url.replace(/\/$/, '')}/rest/v1/finance_sync`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'apikey': cfg.key,
+                        'Authorization': `Bearer ${cfg.key}`,
+                        'Prefer': 'resolution=merge-duplicates'
+                    },
+                    body: JSON.stringify({
+                        sync_key: cfg.syncId,
+                        payload,
+                        updated_at: payload.updatedAt
+                    })
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                updateCloudUI('synced');
+                if (showNotice) showToast('Данные отправлены в облако ☁️', 'success');
+            } catch (e) {
+                console.warn('Cloud push error:', e);
+                updateCloudUI('error');
+                if (showNotice) showToast('Ошибка облака: проверьте URL и ключ', 'error');
+            }
+        }
+
+        async function pullFromCloud(showNotice = false) {
+            const cfg = getCloudConfig();
+            if (!cfg || !navigator.onLine || isDemoRunning) return;
+            try {
+                const res = await fetch(
+                    `${cfg.url.replace(/\/$/, '')}/rest/v1/finance_sync?sync_key=eq.${encodeURIComponent(cfg.syncId)}&select=payload,updated_at`,
+                    {
+                        headers: {
+                            'apikey': cfg.key,
+                            'Authorization': `Bearer ${cfg.key}`
+                        }
+                    }
+                );
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const rows = await res.json();
+                if (Array.isArray(rows) && rows.length > 0 && rows[0].payload) {
+                    const remote = rows[0].payload;
+                    const localTime = new Date(localStorage.getItem(STORAGE_KEYS.UPDATED_AT) || 0).getTime();
+                    const remoteTime = new Date(rows[0].updated_at || remote.updatedAt || 0).getTime();
+
+                    if (remoteTime > localTime || showNotice) {
+                        expenses = Array.isArray(remote.expenses) ? remote.expenses : expenses;
+                        walletOps = Array.isArray(remote.walletOps) ? remote.walletOps : walletOps;
+                        customStores = remote.customStores || customStores;
+                        if (remote.currentCurrency && CURRENCY_SYMBOLS[remote.currentCurrency]) {
+                            currentCurrency = remote.currentCurrency;
+                            document.getElementById('currency-select').value = currentCurrency;
+                        }
+                        saveData(true);
+                        renderApp();
+                        if (showNotice) showToast('Свежие данные загружены из облака ☁️', 'success');
+                    }
+                } else {
+                    await pushToCloud(showNotice);
+                }
+                updateCloudUI('synced');
+            } catch (e) {
+                console.warn('Cloud pull error:', e);
+                updateCloudUI('error');
+                if (showNotice) showToast('Не удалось подключиться к облаку', 'error');
+            }
+        }
+
+        function updateCloudUI(state = 'idle') {
+            const cfg = getCloudConfig();
+            const badge = document.getElementById('cloud-status-badge');
+            const quickBtn = document.getElementById('quick-cloud-btn');
+            const lastSyncEl = document.getElementById('cloud-last-sync');
+
+            if (!cfg) {
+                badge.textContent = 'Отключено';
+                badge.className = 'px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 font-bold text-[10px]';
+                quickBtn.classList.add('hidden');
+                lastSyncEl.textContent = '';
+                return;
+            }
+            quickBtn.classList.remove('hidden');
+            if (state === 'synced') {
+                badge.textContent = 'Подключено ✓';
+                badge.className = 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold text-[10px]';
+                lastSyncEl.textContent = `Последняя синхронизация: ${new Date().toLocaleTimeString('ru-RU')}`;
+            } else if (state === 'error') {
+                badge.textContent = 'Ошибка связи';
+                badge.className = 'px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold text-[10px]';
+            } else {
+                badge.textContent = 'Настроено';
+                badge.className = 'px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 font-bold text-[10px]';
+            }
+        }
+
+        // --- 3. PWA, SERVICE WORKER И ОНЛАЙН-СТАТУС ---
+        function initPwaManifest() {
+            try {
+                const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#7c3aed"/></linearGradient></defs><rect width="512" height="512" rx="120" fill="url(#g)"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="Inter,Arial,sans-serif" font-weight="800" font-size="270">₽</text></svg>`;
+                const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
+
+                const appleIcon = document.createElement('link');
+                appleIcon.rel = 'apple-touch-icon';
+                appleIcon.href = iconUrl;
+                document.head.appendChild(appleIcon);
+
+                if (window.location.protocol === 'https:' || window.location.protocol === 'http:') return;
+
+                const manifest = {
+                    name: 'Мой Финанс — Умный трекер',
+                    short_name: 'Мой Финанс',
+                    start_url: window.location.pathname || './',
+                    display: 'standalone',
+                    background_color: '#f3f5f9',
+                    theme_color: '#4f46e5',
+                    icons: [{ src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }]
+                };
+                const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+                const existing = document.querySelector('link[rel="manifest"]');
+                if (existing) existing.href = URL.createObjectURL(blob);
+            } catch (e) {
+                console.warn('PWA init warning:', e);
+            }
+        }
+
+        function registerOfflineWorker() {
+            const badge = document.getElementById('sw-status-badge');
+            if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(() => {
+                        if (badge) {
+                            badge.textContent = 'Активен ✓';
+                            badge.className = 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold text-[10px]';
+                        }
+                    })
+                    .catch(() => {
+                        if (badge) badge.textContent = 'Добавьте sw.js';
+                    });
+            }
+        }
+
+        function updateNetworkStatus() {
+            const el = document.getElementById('header-status');
+            if (!el || isDemoRunning) return;
+            if (navigator.onLine) {
+                el.textContent = '● Онлайн • Готово';
+                el.className = 'text-[11px] font-medium text-emerald-600 leading-tight truncate';
+            } else {
+                el.textContent = '● Офлайн-режим';
+                el.className = 'text-[11px] font-medium text-amber-600 leading-tight truncate';
+            }
+        }
+
+        // --- 4. ФОРМАТИРОВАНИЕ И УВЕДОМЛЕНИЯ ---
+        function formatMoney(rubAmount) {
+            const num = Number(rubAmount) || 0;
+            const rate = currencyRates[currentCurrency] || 1;
+            const converted = num * rate;
+            const sym = CURRENCY_SYMBOLS[currentCurrency] || '₽';
+            if (currentCurrency === 'UZS' || currentCurrency === 'KZT') {
+                return `${Math.round(converted).toLocaleString('ru-RU')} ${sym}`;
+            }
+            return `${converted.toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ${sym}`;
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const colors = {
+                success: 'bg-emerald-950/85 border-emerald-400/40 text-emerald-50',
+                error: 'bg-rose-950/85 border-rose-400/40 text-rose-50',
+                info: 'bg-slate-900/85 border-white/20 text-white'
+            };
+            const toast = document.createElement('div');
+            toast.className = `px-4 py-2.5 rounded-2xl border backdrop-blur-md shadow-xl text-xs font-semibold flex items-center justify-between gap-2 fade-in ${colors[type] || colors.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.25s ease';
+                setTimeout(() => toast.remove(), 260);
+            }, 3200);
+        }
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        // --- 5. ПАРСЕР ПУШЕЙ, ЧЕКОВ И QR-КОДОВ ---
+        function detectPushSource(text) {
+            const lower = text.toLowerCase();
+            if (/т-банк|тинькофф|t-bank|tinkoff/i.test(lower)) return 'Т-Банк';
+            if (/втб|vtb/i.test(lower)) return 'ВТБ';
+            if (/яндекс\s*п[эе]й|yandex\s*pay|яндекс\s*банк/i.test(lower)) return 'Яндекс Пэй';
+            if (/яндекс\s*маркет|yandex\s*market/i.test(lower)) return 'Яндекс Маркет';
+            if (/мегамаркет|megamarket/i.test(lower)) return 'Мегамаркет';
+            if (/ozon|озон/i.test(lower)) return 'Ozon';
+            if (/click|payme|uzum|humo|uzcard/i.test(lower)) return 'Банк UZ';
+            if (/сбер|mir-|900|sber/i.test(lower)) return 'Сбер';
+            return 'Авто-пуш';
+        }
+
+        function detectStoreAndCategory(rawText, fallbackTitle = 'Покупка') {
+            const lower = rawText.toLowerCase();
+            for (const [storeName, cat] of Object.entries(customStores)) {
+                if (lower.includes(storeName.toLowerCase())) return { store: storeName, category: cat };
+            }
+            for (const item of KNOWN_RETAILERS) {
+                if (item.patterns.some(p => lower.includes(p))) return { store: item.name, category: item.category };
+            }
+            let category = 'Продукты';
+            if (/запчаст|масло|фильтр|авто|бензин|шины|мойка/i.test(lower)) category = 'Транспорт и авто';
+            else if (/аптека|лекарств|таблет|витамин/i.test(lower)) category = 'Здоровье';
+            else if (/кафе|кофе|бургер|пицц|ресторан/i.test(lower)) category = 'Кафе и еда';
+            else if (/одежда|обувь|маркет|ozon|wildberries|uzum/i.test(lower)) category = 'Покупки';
+            return { store: fallbackTitle, category };
+        }
+
+        function parseReceiptItems(text) {
+            const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+            const items = [];
+            for (const line of lines) {
+                if (/итог|всего|оплата|сбер|mir-|карта|сдача|ндс|кассир|чек/i.test(line)) continue;
+                const match = line.match(/^(.+?)\s+(\d+(?:[.,]\d{1,2})?)\s*(?:₽|р|руб|сум)?$/i);
+                if (match) {
+                    const price = parseFloat(match[2].replace(',', '.'));
+                    if (price > 0 && price < 10000000) items.push({ name: match[1].trim(), price });
+                }
+            }
+            return items;
+        }
+
+        function parseSberNotification(rawText, pushId = null) {
+            if (!rawText || !rawText.trim()) return null;
+            if (pushId && !pushId.startsWith('demo_')) {
+                const processed = JSON.parse(localStorage.getItem(STORAGE_KEYS.PROCESSED_PUSHES) || '[]');
+                if (processed.includes(pushId)) return null;
+                processed.push(pushId);
+                localStorage.setItem(STORAGE_KEYS.PROCESSED_PUSHES, JSON.stringify(processed.slice(-100)));
+            }
+
+            const text = rawText.trim();
+            const lower = text.toLowerCase();
+            const today = new Date().toISOString().split('T')[0];
+            const bankSource = detectPushSource(text);
+
+            let amount = 0;
+            const totalMatch = text.match(/(?:итог[о]?|всего|покупка|оплата|списание|зачисление|пополнение|перевод|заказ|чек)[^\d]*(\d+(?:[\s\u00A0]\d{3})*(?:[.,]\d{1,2})?)/i);
+            const minusPlusMatch = text.match(/[−\-+]\s*(\d+(?:[\s\u00A0]\d{3})*(?:[.,]\d{1,2})?)\s*(?:₽|р\b|руб|сум|uzs)/i);
+            const rubMatch = text.match(/(\d+(?:[\s\u00A0]\d{3})*(?:[.,]\d{1,2})?)\s*(?:₽|р\b|руб|сум|uzs)/i);
+
+            if (minusPlusMatch) amount = parseFloat(minusPlusMatch[1].replace(/[\s\u00A0]/g, '').replace(',', '.'));
+            else if (totalMatch) amount = parseFloat(totalMatch[1].replace(/[\s\u00A0]/g, '').replace(',', '.'));
+            else if (rubMatch) amount = parseFloat(rubMatch[1].replace(/[\s\u00A0]/g, '').replace(',', '.'));
+
+            const items = parseReceiptItems(text);
+            if (!amount && items.length > 0) amount = items.reduce((s, it) => s + it.price, 0);
+            if (!amount || amount <= 0) {
+                showToast('Не удалось найти сумму в тексте', 'error');
+                return null;
+            }
+
+            const isIncome = /зачислен|пополнен|возврат|перевод от|входящий перевод|зарплат|кэшбэк|\+\s*\d/i.test(lower);
+            const isTransfer = !isIncome && /перевод|сбп|на карту|по номеру телефона/i.test(lower);
+
+            if (isIncome || isTransfer) {
+                const rec = {
+                    id: 'w_' + Date.now() + Math.random().toString(36).slice(2, 6),
+                    type: isIncome ? 'income' : 'transfer',
+                    title: `${bankSource}: ${isIncome ? 'Пополнение' : 'Перевод'}`,
+                    amount,
+                    category: 'Финансы',
+                    date: today
+                };
+                walletOps.unshift(rec);
+                saveData();
+                renderApp();
+                return { kind: rec.type, source: bankSource, record: rec };
+            }
+
+            let merchantHint = '';
+            const merchantMatch = text.match(/(?:покупка|оплата|списание)\s+(?:в\s+|на\s+)?([A-Za-zА-Яа-яЁё0-9._\-\s]{2,28})/i);
+            if (merchantMatch) merchantHint = merchantMatch[1].replace(/\b(на сумму|успешно|карта|счет)\b.*/i, '').trim();
+
+            const firstLine = text.split('\n')[0].replace(/^(ооо|ао|пао|ип)\s+/i, '').replace(/["«»]/g, '').trim();
+            const fallbackName = merchantHint || firstLine.slice(0, 32) || 'Покупка';
+            const detected = detectStoreAndCategory(text, fallbackName);
+            if (!customStores[detected.store]) customStores[detected.store] = detected.category;
+
+            const expRecord = {
+                id: 'e_' + Date.now() + Math.random().toString(36).slice(2, 6),
+                title: detected.store,
+                amount,
+                category: detected.category,
+                date: today,
+                items
+            };
+            expenses.unshift(expRecord);
+            saveData();
+            renderApp();
+            return { kind: 'expense', source: bankSource, record: expRecord };
+        }
+
+        function handleQrCodePayload(decodedText) {
+            stopQrScanner();
+            document.getElementById('qr-modal').classList.add('hidden');
+            document.getElementById('qr-modal').classList.remove('flex');
+
+            // Чек РФ ФНС: t=20261204T1830&s=1450.50&fn=...
+            const sumMatch = decodedText.match(/[?&]s=(\d+(?:\.\d{1,2})?)/i);
+            const dateMatch = decodedText.match(/[?&]t=(\d{4})(\d{2})(\d{2})/i);
+
+            const addModal = document.getElementById('add-modal');
+            addModal.classList.remove('hidden');
+            addModal.classList.add('flex');
+
+            if (sumMatch) {
+                document.getElementById('op-amount').value = sumMatch[1];
+                document.getElementById('op-title').value = 'Покупка по QR-чеку';
+                document.getElementById('op-date').value = dateMatch
+                    ? `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}`
+                    : new Date().toISOString().split('T')[0];
+                showToast(`QR чека считан: ${sumMatch[1]} ₽ — проверьте и сохраните`, 'success');
+            } else {
+                document.getElementById('op-title').value = decodedText.includes('soliq') ? 'Чек Soliq (OFD)' : 'Чек по QR';
+                document.getElementById('op-date').value = new Date().toISOString().split('T')[0];
+                document.getElementById('sber-raw-text').value = decodedText;
+                showToast('QR считан! Укажите сумму и сохраните запись', 'info');
+            }
+        }
+
+        function stopQrScanner() {
+            if (qrScannerInstance) {
+                qrScannerInstance.stop().catch(() => {}).finally(() => {
+                    try { qrScannerInstance.clear(); } catch {}
+                    qrScannerInstance = null;
+                });
+            }
+        }
+
+        // --- 6. КУРСЫ ВАЛЮТ И ОБСЛУЖИВАНИЕ ---
+        async function runWeeklyMaintenance(manual = false) {
+            const now = Date.now();
+            const lastMaint = Number(localStorage.getItem(STORAGE_KEYS.LAST_MAINT) || 0);
+            if (!manual && now - lastMaint < 7 * 24 * 60 * 60 * 1000) return;
+
+            expenses = expenses.filter(e => e && typeof e.amount === 'number' && e.amount > 0);
+            walletOps = walletOps.filter(w => w && typeof w.amount === 'number' && w.amount > 0);
+
+            try {
+                const res = await fetch('https://open.er-api.com/v6/latest/RUB');
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.rates) {
+                        currencyRates.UZS = data.rates.UZS || currencyRates.UZS;
+                        currencyRates.USD = data.rates.USD || currencyRates.USD;
+                        currencyRates.EUR = data.rates.EUR || currencyRates.EUR;
+                        currencyRates.KZT = data.rates.KZT || currencyRates.KZT;
+                    }
+                }
+            } catch {}
+
+            localStorage.setItem(STORAGE_KEYS.LAST_MAINT, String(now));
+            saveData(true);
+            renderApp();
+            const rateLabel = document.getElementById('rate-info-label');
+            if (rateLabel) rateLabel.textContent = `Курсы и база проверены: ${new Date().toLocaleDateString('ru-RU')}`;
+            if (manual) showToast('Курсы валют и база успешно обновлены', 'success');
+        }
+
+        // --- 7. ОТРИСОВКА UI ---
+        function renderApp() {
+            const totalIncome = walletOps.filter(w => w.type === 'income').reduce((s, w) => s + w.amount, 0);
+            const totalTransfers = walletOps.filter(w => w.type === 'transfer').reduce((s, w) => s + w.amount, 0);
+            const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
+            const balance = totalIncome - totalExpenses - totalTransfers;
+
+            document.getElementById('kpi-balance').textContent = formatMoney(balance);
+            document.getElementById('main-balance-display').textContent = formatMoney(balance);
+            document.getElementById('kpi-income').textContent = formatMoney(totalIncome);
+            document.getElementById('kpi-expenses').textContent = formatMoney(totalExpenses);
+            document.getElementById('kpi-transfers').textContent = formatMoney(totalTransfers);
+
+            document.querySelectorAll('.tab-card').forEach(btn => {
+                const isSelected = btn.dataset.tab === activeTab;
+                btn.classList.toggle('bg-slate-900', isSelected);
+                btn.classList.toggle('text-white', isSelected);
+                btn.classList.toggle('border-slate-900', isSelected);
+                btn.classList.toggle('shadow-md', isSelected);
+                btn.classList.toggle('bg-white', !isSelected);
+                btn.classList.toggle('text-slate-800', !isSelected);
+                btn.classList.toggle('border-transparent', !isSelected);
+            });
+
+            renderAnalytics();
+            renderOperationsFeed();
+        }
+
+        function renderAnalytics() {
+            const container = document.getElementById('analytics-bars');
+            const grouped = {};
+            let total = 0;
+
+            expenses.forEach(e => {
+                const key = analyticsMode === 'stores' ? (e.title || 'Магазин') : (e.category || 'Прочее');
+                grouped[key] = (grouped[key] || 0) + e.amount;
+                total += e.amount;
+            });
+
+            const sorted = Object.entries(grouped).sort((a, b) => b[1] - a[1]);
+            if (sorted.length === 0) {
+                container.innerHTML = `<div class="text-center py-4 text-xs text-slate-400">Пока нет данных о расходах</div>`;
+                return;
+            }
+
+            container.innerHTML = sorted.map(([label, sum]) => {
+                const pct = total > 0 ? Math.round((sum / total) * 100) : 0;
+                const isFiltered = activeFilterTag === label;
+                return `
+                    <button type="button" data-filter-label="${escapeHtml(label)}" class="filter-bar-btn w-full text-left group p-1.5 rounded-xl transition-colors ${isFiltered ? 'bg-indigo-50' : 'hover:bg-slate-50'}">
+                        <div class="flex items-center justify-between text-xs font-bold mb-1">
+                            <span class="text-slate-700 group-hover:text-indigo-600">${escapeHtml(label)}</span>
+                            <span class="text-slate-900">${formatMoney(sum)} <span class="text-slate-400 font-medium">(${pct}%)</span></span>
+                        </div>
+                        <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                            <div class="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-300" style="width: ${pct}%"></div>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+
+            container.querySelectorAll('.filter-bar-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const val = btn.dataset.filterLabel;
+                    activeFilterTag = activeFilterTag === val ? null : val;
+                    document.getElementById('reset-filters-btn').classList.toggle('hidden', !activeFilterTag);
+                    renderApp();
+                });
+            });
+        }
+
+        function renderOperationsFeed() {
+            const listEl = document.getElementById('operations-list');
+            const query = (document.getElementById('search-input')?.value || '').trim().toLowerCase();
+
+            let unified = [];
+            if (activeTab === 'overview' || activeTab === 'expenses') unified.push(...expenses.map(e => ({ ...e, kind: 'expense' })));
+            if (activeTab === 'overview' || activeTab === 'income') unified.push(...walletOps.filter(w => w.type === 'income').map(w => ({ ...w, kind: 'income' })));
+            if (activeTab === 'overview' || activeTab === 'transfers') unified.push(...walletOps.filter(w => w.type === 'transfer').map(w => ({ ...w, kind: 'transfer' })));
+
+            if (activeFilterTag) unified = unified.filter(op => op.title === activeFilterTag || op.category === activeFilterTag);
+            if (query) {
+                unified = unified.filter(op => {
+                    const matchMain = op.title.toLowerCase().includes(query) || (op.category || '').toLowerCase().includes(query);
+                    const matchItems = Array.isArray(op.items) && op.items.some(it => it.name.toLowerCase().includes(query));
+                    return matchMain || matchItems;
+                });
+            }
+
+            document.getElementById('feed-count').textContent = `${unified.length} шт.`;
+            if (unified.length === 0) {
+                listEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400">Операций по выбранному фильтру нет</div>`;
+                return;
+            }
+
+            listEl.innerHTML = unified.map(op => {
+                const isExp = op.kind === 'expense';
+                const isInc = op.kind === 'income';
+                const sign = isInc ? '+' : '−';
+                const badgeColor = isInc ? 'bg-emerald-50 text-emerald-700' : isExp ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700';
+                const hasItems = isExp && Array.isArray(op.items) && op.items.length > 0;
+                const isExpanded = expandedReceiptIds.has(op.id);
+
+                const itemsHtml = hasItems && isExpanded ? `
+                    <div class="mt-2.5 pt-2.5 border-t border-slate-100 space-y-1.5">
+                        <div class="text-[11px] font-bold text-slate-400 uppercase">Состав чека:</div>
+                        ${op.items.map(it => `
+                            <div class="flex items-center justify-between text-xs text-slate-600">
+                                <span>• ${escapeHtml(it.name)}</span>
+                                <span class="font-semibold text-slate-800">${formatMoney(it.price)}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                ` : '';
+
+                return `
+                    <div class="p-3 rounded-2xl bg-slate-50/80 border border-slate-100 hover:border-slate-200 transition-all">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(op.title)}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white text-slate-500 border border-slate-200/70 shrink-0">${escapeHtml(op.category)}</span>
+                                </div>
+                                <div class="flex items-center gap-2 mt-1 text-[11px] text-slate-400">
+                                    <span>${escapeHtml(op.date)}</span>
+                                    ${hasItems ? `<button type="button" data-toggle-receipt="${op.id}" class="toggle-receipt-btn text-indigo-600 font-bold hover:underline">🧾 Чек (${op.items.length}) ${isExpanded ? '▲' : '▼'}</button>` : ''}
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <span class="px-2.5 py-1 rounded-xl text-xs font-extrabold ${badgeColor}">${sign}${formatMoney(op.amount)}</span>
+                                <button type="button" data-del-op="${op.id}" data-del-kind="${op.kind}" class="del-op-btn text-slate-300 hover:text-rose-500 text-xs p-1" title="Удалить">✕</button>
+                            </div>
+                        </div>
+                        ${itemsHtml}
+                    </div>
+                `;
+            }).join('');
+
+            listEl.querySelectorAll('.toggle-receipt-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const id = btn.dataset.toggleReceipt;
+                    if (expandedReceiptIds.has(id)) expandedReceiptIds.delete(id);
+                    else expandedReceiptIds.add(id);
+                    renderOperationsFeed();
+                });
+            });
+
+            listEl.querySelectorAll('.del-op-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const id = btn.dataset.delOp;
+                    if (btn.dataset.delKind === 'expense') expenses = expenses.filter(e => e.id !== id);
+                    else walletOps = walletOps.filter(w => w.id !== id);
+                    saveData();
+                    renderApp();
+                    showToast('Запись удалена', 'info');
+                });
+            });
+        }
+
+        // --- 8. ЭКСПОРТ CSV / JSON И ВИЗУАЛЬНЫЙ ТЕСТ ---
+        function exportToCSV() {
+            const rows = [['Тип', 'Название/Магазин', 'Категория', 'Сумма (RUB)', `Сумма (${currentCurrency})`, 'Дата', 'Товары из чека']];
+            const rate = currencyRates[currentCurrency] || 1;
+            expenses.forEach(e => rows.push(['Расход', e.title, e.category, e.amount, (e.amount * rate).toFixed(2), e.date, (e.items || []).map(i => `${i.name} (${i.price})`).join('; ')]));
+            walletOps.forEach(w => rows.push([w.type === 'income' ? 'Доход' : 'Перевод', w.title, w.category || 'Финансы', w.amount, (w.amount * rate).toFixed(2), w.date, '']));
+            const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+            a.download = `my_finance_${new Date().toISOString().split('T')[0]}.csv`;
+            a.click();
+            showToast('Файл CSV выгружен', 'success');
+        }
+
+        function exportToJSON() {
+            const payload = { version: 3, exportedAt: new Date().toISOString(), currentCurrency, expenses, walletOps, customStores };
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+            a.download = `my_finance_backup_${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            showToast('Резервная копия JSON сохранена', 'success');
+        }
+
+        async function runVisualDemoTest() {
+            if (isDemoRunning) return;
+            isDemoRunning = true;
+            const statusEl = document.getElementById('header-status');
+            if (statusEl) statusEl.textContent = '● Идёт тест...';
+
+            const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+            const backup = { exp: JSON.stringify(expenses), wal: JSON.stringify(walletOps), st: JSON.stringify(customStores), cur: currentCurrency };
+
+            try {
+                showToast('Тест 1/3: Пуш Сбера → Зарплата +30 000 ₽', 'success');
+                parseSberNotification('СберБанк MIR-4321 Зачисление 30000р Зарплата', 'demo_1');
+                await sleep(1300);
+
+                showToast('Тест 2/3: Чек Магнит → Разбор товаров', 'info');
+                const m = parseSberNotification(`АО Тандер МАГНИТ\nМолоко 89.90\nХлеб 45.00\nИТОГ 134.90`, 'demo_2');
+                if (m?.record) { expandedReceiptIds.add(m.record.id); renderApp(); }
+                await sleep(1500);
+
+                showToast('Тест 3/3: Всё работает! Возвращаем ваши данные...', 'success');
+                await sleep(1200);
+            } finally {
+                expenses = JSON.parse(backup.exp);
+                walletOps = JSON.parse(backup.wal);
+                customStores = JSON.parse(backup.st);
+                currentCurrency = backup.cur;
+                isDemoRunning = false;
+                saveData(true);
+                renderApp();
+                updateNetworkStatus();
+            }
+        }
+
+        // --- 9. СОБЫТИЯ И ЗАПУСК ---
+        function bindEvents() {
+            document.querySelectorAll('.tab-card').forEach(btn => {
+                btn.addEventListener('click', () => { activeTab = btn.dataset.tab; renderApp(); });
+            });
+
+            const currSelect = document.getElementById('currency-select');
+            currSelect.value = currentCurrency;
+            currSelect.addEventListener('change', (e) => {
+                currentCurrency = e.target.value;
+                saveData();
+                renderApp();
+                showToast(`Валюта: ${currentCurrency}`, 'info');
+            });
+
+            document.getElementById('mode-stores-btn').addEventListener('click', () => {
+                analyticsMode = 'stores';
+                document.getElementById('mode-stores-btn').className = 'px-2.5 py-1 rounded-lg bg-white text-indigo-600 shadow-sm transition-all';
+                document.getElementById('mode-cats-btn').className = 'px-2.5 py-1 rounded-lg text-slate-600 transition-all';
+                renderAnalytics();
+            });
+            document.getElementById('mode-cats-btn').addEventListener('click', () => {
+                analyticsMode = 'categories';
+                document.getElementById('mode-cats-btn').className = 'px-2.5 py-1 rounded-lg bg-white text-indigo-600 shadow-sm transition-all';
+                document.getElementById('mode-stores-btn').className = 'px-2.5 py-1 rounded-lg text-slate-600 transition-all';
+                renderAnalytics();
+            });
+
+            document.getElementById('search-input').addEventListener('input', () => renderOperationsFeed());
+            document.getElementById('reset-filters-btn').addEventListener('click', () => {
+                activeFilterTag = null;
+                document.getElementById('search-input').value = '';
+                document.getElementById('reset-filters-btn').classList.add('hidden');
+                renderApp();
+            });
+
+            // Модалка добавления
+            const addModal = document.getElementById('add-modal');
+            document.getElementById('open-add-modal-btn').addEventListener('click', () => {
+                document.getElementById('op-date').value = new Date().toISOString().split('T')[0];
+                addModal.classList.remove('hidden'); addModal.classList.add('flex');
+            });
+            document.getElementById('close-add-modal').addEventListener('click', () => {
+                addModal.classList.add('hidden'); addModal.classList.remove('flex');
+            });
+
+            document.getElementById('parse-text-btn').addEventListener('click', () => {
+                const res = parseSberNotification(document.getElementById('sber-raw-text').value);
+                if (res) {
+                    document.getElementById('sber-raw-text').value = '';
+                    addModal.classList.add('hidden'); addModal.classList.remove('flex');
+                    showToast(`Добавлено: ${res.record.title} (${formatMoney(res.record.amount)})`, 'success');
+                }
+            });
+
+            document.getElementById('manual-op-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const type = document.querySelector('input[name="opType"]:checked').value;
+                const title = document.getElementById('op-title').value.trim();
+                const amount = parseFloat(document.getElementById('op-amount').value);
+                const category = document.getElementById('op-category').value;
+                const date = document.getElementById('op-date').value;
+                const rawItems = document.getElementById('op-items').value;
+                if (!title || isNaN(amount) || amount <= 0) return;
+
+                if (type === 'expense') {
+                    customStores[title] = category;
+                    expenses.unshift({ id: 'e_' + Date.now(), title, amount, category, date, items: parseReceiptItems(rawItems) });
+                } else {
+                    walletOps.unshift({ id: 'w_' + Date.now(), type, title, amount, category, date });
+                }
+                saveData(); renderApp(); e.target.reset();
+                addModal.classList.add('hidden'); addModal.classList.remove('flex');
+                showToast('Операция сохранена', 'success');
+            });
+
+            // Вставка из буфера
+            document.getElementById('paste-clipboard-btn').addEventListener('click', async () => {
+                try {
+                    const clip = await navigator.clipboard.readText();
+                    if (clip) {
+                        const res = parseSberNotification(clip);
+                        if (res) showToast(`Распознано: ${res.record.title}`, 'success');
+                    } else {
+                        showToast('Буфер обмена пуст', 'info');
+                    }
+                } catch {
+                    document.getElementById('open-add-modal-btn').click();
+                    showToast('Вставьте текст СМС в поле парсера', 'info');
+                }
+            });
+
+            // QR-сканер
+            const qrModal = document.getElementById('qr-modal');
+            document.getElementById('open-qr-btn').addEventListener('click', () => {
+                qrModal.classList.remove('hidden'); qrModal.classList.add('flex');
+                const statusEl = document.getElementById('qr-status');
+                if (!window.Html5Qrcode) {
+                    statusEl.textContent = 'Сканер загружается, проверьте интернет';
+                    return;
+                }
+                statusEl.textContent = 'Наведите камеру на QR-код чека...';
+                qrScannerInstance = new Html5Qrcode('qr-reader');
+                qrScannerInstance.start(
+                    { facingMode: 'environment' },
+                    { fps: 10, qrbox: { width: 220, height: 220 } },
+                    (decodedText) => handleQrCodePayload(decodedText),
+                    () => {}
+                ).catch(() => {
+                    statusEl.textContent = 'Нужен HTTPS и разрешение на камеру';
+                });
+            });
+            document.getElementById('close-qr-modal').addEventListener('click', () => {
+                stopQrScanner();
+                qrModal.classList.add('hidden'); qrModal.classList.remove('flex');
+            });
+
+            // Фото чека OCR
+            document.getElementById('quick-receipt-file').addEventListener('change', async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                showToast('Читаем фото чека...', 'info');
+                try {
+                    if (window.Tesseract) {
+                        const { data: { text } } = await Tesseract.recognize(file, 'rus+eng');
+                        const res = parseSberNotification(text);
+                        if (res) showToast(`Чек распознан: ${res.record.title}`, 'success');
+                    }
+                } catch {
+                    showToast('Не удалось прочитать фото чека', 'error');
+                }
+                e.target.value = '';
+            });
+
+            // Авто-пуш
+            const autoModal = document.getElementById('autopilot-modal');
+            document.getElementById('open-autopilot-btn').addEventListener('click', () => {
+                document.getElementById('webhook-url-box').textContent = `${window.location.href.split('?')[0]}?push=[ТЕКСТ_УВЕДОМЛЕНИЯ]`;
+                autoModal.classList.remove('hidden'); autoModal.classList.add('flex');
+            });
+            document.getElementById('close-autopilot-modal').addEventListener('click', () => {
+                autoModal.classList.add('hidden'); autoModal.classList.remove('flex');
+            });
+            document.getElementById('copy-webhook-btn').addEventListener('click', () => {
+                navigator.clipboard?.writeText(document.getElementById('webhook-url-box').textContent);
+                showToast('Ссылка скопирована!', 'success');
+            });
+
+            // Настройки, Облако и Бэкап
+            const settingsModal = document.getElementById('settings-modal');
+            document.getElementById('open-settings-btn').addEventListener('click', () => {
+                const cfg = getCloudConfig();
+                if (cfg) {
+                    document.getElementById('cloud-url').value = cfg.url || '';
+                    document.getElementById('cloud-key').value = cfg.key || '';
+                    document.getElementById('cloud-sync-id').value = cfg.syncId || '';
+                }
+                updateCloudUI();
+                document.getElementById('clear-confirm-box').classList.add('hidden');
+                settingsModal.classList.remove('hidden'); settingsModal.classList.add('flex');
+            });
+            document.getElementById('close-settings-modal').addEventListener('click', () => {
+                settingsModal.classList.add('hidden'); settingsModal.classList.remove('flex');
+            });
+
+            document.getElementById('gen-sync-id-btn').addEventListener('click', () => {
+                document.getElementById('cloud-sync-id').value = 'mf_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36).slice(-4);
+            });
+
+            document.getElementById('save-cloud-btn').addEventListener('click', async () => {
+                const url = document.getElementById('cloud-url').value.trim();
+                const key = document.getElementById('cloud-key').value.trim();
+                const syncId = document.getElementById('cloud-sync-id').value.trim();
+                if (!url || !key || !syncId) {
+                    showToast('Заполните URL, Anon Key и Личный ключ', 'error');
+                    return;
+                }
+                localStorage.setItem(STORAGE_KEYS.CLOUD_CFG, JSON.stringify({ url, key, syncId }));
+                await pullFromCloud(true);
+            });
+
+            document.getElementById('disconnect-cloud-btn').addEventListener('click', () => {
+                localStorage.removeItem(STORAGE_KEYS.CLOUD_CFG);
+                updateCloudUI();
+                showToast('Облако отключено', 'info');
+            });
+
+            document.getElementById('quick-cloud-btn').addEventListener('click', () => pullFromCloud(true));
+            document.getElementById('export-json-btn').addEventListener('click', exportToJSON);
+            document.getElementById('import-json-file').addEventListener('change', (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                    try {
+                        const data = JSON.parse(reader.result);
+                        if (Array.isArray(data.expenses)) expenses = data.expenses;
+                        if (Array.isArray(data.walletOps)) walletOps = data.walletOps;
+                        if (data.customStores) customStores = data.customStores;
+                        saveData(); renderApp();
+                        showToast('Резервная копия восстановлена ✓', 'success');
+                    } catch {
+                        showToast('Неверный формат файла JSON', 'error');
+                    }
+                };
+                reader.readAsText(file);
+                e.target.value = '';
+            });
+
+            document.getElementById('clear-all-btn').addEventListener('click', () => {
+                document.getElementById('clear-confirm-box').classList.toggle('hidden');
+            });
+            document.getElementById('confirm-clear-no').addEventListener('click', () => {
+                document.getElementById('clear-confirm-box').classList.add('hidden');
+            });
+            document.getElementById('confirm-clear-yes').addEventListener('click', () => {
+                expenses = []; walletOps = []; customStores = {};
+                saveData(); renderApp();
+                document.getElementById('clear-confirm-box').classList.add('hidden');
+                settingsModal.classList.add('hidden'); settingsModal.classList.remove('flex');
+                showToast('Все данные очищены', 'info');
+            });
+
+            // Установка PWA
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredInstallPrompt = e;
+                document.getElementById('install-pwa-btn').classList.remove('hidden');
+            });
+            document.getElementById('install-pwa-btn').addEventListener('click', async () => {
+                if (!deferredInstallPrompt) return;
+                deferredInstallPrompt.prompt();
+                await deferredInstallPrompt.userChoice;
+                deferredInstallPrompt = null;
+                document.getElementById('install-pwa-btn').classList.add('hidden');
+            });
+
+            window.addEventListener('online', () => { updateNetworkStatus(); pullFromCloud(false); });
+            window.addEventListener('offline', updateNetworkStatus);
+
+            document.getElementById('run-demo-btn').addEventListener('click', runVisualDemoTest);
+            document.getElementById('run-maint-btn').addEventListener('click', () => runWeeklyMaintenance(true));
+            document.getElementById('export-csv-btn').addEventListener('click', exportToCSV);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initPwaManifest();
+            registerOfflineWorker();
+            loadData();
+            bindEvents();
+            renderApp();
+            updateNetworkStatus();
+            updateCloudUI();
+
+            const params = new URLSearchParams(window.location.search);
+            const incomingPush = params.get('push') || params.get('sber_push') || params.get('bank_push');
+            if (incomingPush) {
+                const parsed = parseSberNotification(incomingPush, incomingPush.slice(0, 60));
+                if (parsed) showToast(`Авто-пуш (${parsed.source}): ${parsed.record.title}`, 'success');
+                window.history.replaceState({}, document.title, window.location.pathname);
+            }
+
+            runWeeklyMaintenance(false);
+            if (getCloudConfig()) pullFromCloud(false);
+        });
+    </script>
+</body>
+</html>
+```
